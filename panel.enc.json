@@ -55,6 +55,10 @@
     "2026-11-29": {
       "iv": "b/L12edUny5fN/ia",
       "payload": "Cbk0kRb9vw8cAbBJDXhU605AAXDORQE0I+/nxNDXRZr8HxsdIZiFOxztD5Rtt3tmKy4WVMq+tKcX+GuIESpDA+fAZ9OI5hRr4FI="
+    },
+    "2026-11-30": {
+      "iv": "MTTm5jWNv6QEKMVm",
+      "payload": "s1UNan+fCvryM6XW0Zur1cqB85cKETWV2CBcDB8+5j7rZ9CQOFuPUAu+YFPl1OT4YGeVA2HgVc3A5loXmeSDdiRcxanb+KAidA=="
     }
   }
 }
