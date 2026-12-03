@@ -63,6 +63,10 @@
     "2026-12-01": {
       "iv": "WpzCwXfJyHSP+VQO",
       "payload": "bM1hgaj4qMqPF7fBd4ml+5P+KvBkHWmk8cIEAKCvcb83pTUDMMfpZbPxxpPSbeyBdu8DM6X2loIdJxlVUA6yQtza2walOTmZRpUj"
+    },
+    "2026-12-02": {
+      "iv": "ZKBNiK1d90VCOcYw",
+      "payload": "p1JSNLPFFoiqQCqco7HHCHGrZgqD+jiRBfu6ftUseuWUUSonz60DpnKiPBEvZ/rEqIZCwEqhr5VDJt46AbBD0C/WCcSdnWwib7tn"
     }
   }
 }
