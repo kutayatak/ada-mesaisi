@@ -1,7 +1,7 @@
 import './pwa.mjs?v=17';
 import {mountMotion,watchMotion} from './motion.mjs?v=8';
 import {cyprusToday} from './report.mjs?v=1';
-import {LEAVE_DAYS,publicRows,publicPeriods,dayDate,addDays,weekStart,rowsInRange,monthComparison,sum,average,change,normalize,months,weeks,monthStats,weekdayStats,latestWeekProgress} from './stats.mjs?v=20';
+import {LEAVE_DAYS,PUBLIC_ALLOWANCE,driverPay,publicRows,publicPeriods,dayDate,addDays,weekStart,rowsInRange,monthComparison,sum,average,change,normalize,months,weeks,monthStats,weekdayStats,latestWeekProgress} from './stats.mjs?v=20';
 const app=document.querySelector('#app'),$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const pages=!!document.querySelector('meta[name=ada-mode]');
 const decimal=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2});
@@ -43,8 +43,33 @@ function delta(n,label=''){return n==null?`<span class="muted">Kıyas için kay�
 function stat(label,value,detail='',cls=''){return `<article class="stat ${cls}"><span class="eyebrow">${label}</span><strong>${value}</strong><small>${detail}</small></article>`;}
 function sectionTitle(kicker,title,extra=''){return `<div class="section-title"><div><span class="eyebrow">${kicker}</span><h2>${title}</h2></div>${extra}</div>`;}
 async function load(){const res=await fetch(pages?'./vardiyalar.json':'/api/public',{cache:'no-cache'});if(!res.ok)throw new Error('Vardiyalar yüklenemedi.');return (await res.json()).reports;}
+function unifiedRows(rows, bonus) {
+ return rows.map(row=>{
+  const hasCash=Number.isSafeInteger(row.cash)&&row.cash>=0;
+  const wage=hasCash ? driverPay(row.cash)+(bonus?PUBLIC_ALLOWANCE:0)
+    : row.earnings-(bonus?0:PUBLIC_ALLOWANCE);
+  return {...row,wage};
+ }).sort((a,b)=>a.date.localeCompare(b.date));
+}
+async function unifiedDashboard(){
+ const currentScreen=++screen;
+ app.innerHTML=header('<button class="button outline" id="home">Ana sayfa ↗</button>')+
+  '<main class="shell"><div class="empty">Vardiyalar yükleniyor…</div></main>'+footer();
+ $('#home').onclick=publicPage;
+ try {
+  const rows=await load();
+  if(screen!==currentScreen)return;
+  records=unifiedRows(rows,false);
+  dashboard();
+  window.scrollTo(0,0);
+ } catch {
+  if(screen!==currentScreen)return;
+  $('main').innerHTML='<div class="empty">Vardiyalar yüklenemedi. <button class="button" id="retry">Tekrar dene</button></div>';
+  $('#retry').onclick=unifiedDashboard;
+ }
+}
 function celebrate(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const el=document.createElement('div');el.className='confetti';el.setAttribute('aria-hidden','true');el.innerHTML=Array.from({length:35},(_,i)=>`<i style="--x:${(i*29)%100}%;--r:${i*33}deg;--delay:${i%8*.05}s;--c:${['#f2c879','#dc674c','#518477'][i%3]}"></i>`).join('');document.body.append(el);setTimeout(()=>el.remove(),2200);}
-function secret(){let taps=[];$('.brand').onclick=()=>{const now=Date.now();taps=taps.filter(t=>now-t<4500);taps.push(now);if(taps.length===5){taps=[];login();}};}
+function secret(){let taps=[];$('.brand').onclick=()=>{const now=Date.now();taps=taps.filter(t=>now-t<4500);taps.push(now);if(taps.length===5){taps=[];if(pages)unifiedDashboard();else login();}};}
 const chartMetrics={
  wage:{label:'Payım',format:money,color:'#258ca1'},
  km:{label:'Kilometre',format:value=>number(value)+' km',color:'#3b7961'},
@@ -98,7 +123,7 @@ async function publicPage(){
  mountVisitCount();
  $('#share').onclick=async()=>{const url=new URL('./',location.href).href;try{if(navigator.share)await navigator.share({title:'Taksi Defteri',text:'Kıbrıs’tan bir taksi günlüğü.',url});else{await navigator.clipboard.writeText(url);toast('Bağlantı kopyalandı.');}}catch(e){if(e.name!=='AbortError')toast('Bağlantıyı adres çubuğundan kopyalayabilirsin.');}};
  let rows;
- try{rows=publicRows(await load());}catch(e){if(screen!==currentScreen)return;$('main').innerHTML='<div class="empty">Vardiyalar yüklenemedi. <button class="button" id="retry">Tekrar dene</button></div>';$('#retry').onclick=publicPage;return;}
+ try{const data=await load();rows=pages?unifiedRows(data,true):publicRows(data);}catch(e){if(screen!==currentScreen)return;$('main').innerHTML='<div class="empty">Vardiyalar yüklenemedi. <button class="button" id="retry">Tekrar dene</button></div>';$('#retry').onclick=publicPage;return;}
  if(screen!==currentScreen)return;
  if(!rows.length){$('main').innerHTML='<div class="empty">Henüz kayıt yok.</div>';return;}
  const latest=rows.at(-1),best=rows.reduce((a,b)=>a.wage>b.wage?a:b);
@@ -156,6 +181,8 @@ function dashboard(){
  }
  document.title='Sürücü paneli · Taksi Defteri';
  const today=cyprusToday(),currentMonth=today.slice(0,7);
+ const fueled=records.filter(r=>Number.isSafeInteger(r.fuel));
+ const fueledKm=sum(fueled,'km');
  const latest=records.at(-1),monthGroups=months(records),weekGroups=weeks(records);
  const selectableMonths=[...new Set([currentMonth,...monthGroups.map(m=>m.id).reverse()])];
  let selectedMonth=currentMonth,metric='wage',planned=null,selectedDay,selectedWeekday=5;
@@ -182,7 +209,7 @@ function dashboard(){
   <div id="archive-summary" class="summary-grid" aria-live="polite"></div>
  </div>
  <details class="panel ledger"><summary>Vardiyaları göster <span id="archive-count"></span></summary><div class="table-scroll"><table><thead><tr><th>Tarih</th><th>Payım</th><th>Km</th><th>Pay / km</th><th>Yakıt</th><th>Yakıt / km</th><th>Kasa</th></tr></thead><tbody id="archive-rows"></tbody></table></div></details>
- <div class="fuel-line lifetime-fuel"><span>Tüm kayıtların yakıtı <b>${money(sum(records,'fuel'))}</b></span><span>Ortalama yakıt / km <b>${rate(sum(records,'km')?sum(records,'fuel')/sum(records,'km'):null)}</b></span></div><p class="data-note">Payın, mesajdaki kalan kasanın %40’ı. Yakıt payından ikinci kez düşülmez. Kayıtsız tarihler izin günü kabul edilmez. Güncel dönemler Kıbrıs takvimine göre gösterilir.</p></section></main>`+footer();
+ <div class="fuel-line lifetime-fuel"><span>Kaydı bulunan yakıt <b>${money(fueled.length?sum(fueled,'fuel'):null)}</b></span><span>Ortalama yakıt / km <b>${rate(fueledKm?sum(fueled,'fuel')/fueledKm:null)}</b></span></div><p class="data-note">Payın, mesajdaki kalan kasanın %40’ı. Ana sayfadan farklı olarak burada 600 TL eklenmez. Yakıt veya kasa bilgisi olmayan eski günler boş gösterilir. Kayıtsız tarihler izin günü kabul edilmez. Güncel dönemler Kıbrıs takvimine göre gösterilir.</p></section></main>`+footer();
  $('#home').onclick=publicPage;if($('#logout'))$('#logout').onclick=async()=>{if(!pages)await fetch('/api/admin/logout',{method:'POST'});records=[];login();};
  const archiveStart=$('#archive-start'),archiveEnd=$('#archive-end'),archiveReset=$('#archive-reset');
  function renderArchive(){
@@ -201,7 +228,7 @@ function dashboard(){
   ].join('');
   $('#archive-count').textContent=invalid?'Geçersiz aralık':rows.length+' kayıt';
   $('#archive-rows').innerHTML=rows.length?rows.slice().reverse().map(r=>
-   `<tr><th>${short(r.date)}<small>${format(r.date,{weekday:'long'})}</small></th><td class="bold">${money(r.wage)}</td><td>${number(r.km)}</td><td>${rate(r.km?r.wage/r.km:null)}</td><td>${money(r.fuel)}</td><td>${rate(r.km?r.fuel/r.km:null)}</td><td>${money(r.cash)}</td></tr>`
+   `<tr><th>${short(r.date)}<small>${format(r.date,{weekday:'long'})}</small></th><td class="bold">${money(r.wage)}</td><td>${number(r.km)}</td><td>${rate(r.km?r.wage/r.km:null)}</td><td>${money(r.fuel)}</td><td>${rate(r.km&&r.fuel!=null?r.fuel/r.km:null)}</td><td>${money(r.cash)}</td></tr>`
   ).join(''):`<tr><td colspan="7">${invalid?'Tarih aralığını düzelt.':'Bu aralıkta vardiya yok.'}</td></tr>`;
  }
  archiveStart.onchange=archiveEnd.onchange=renderArchive;
@@ -211,7 +238,7 @@ function dashboard(){
   const titles={wage:'Vardiya payı',km:'Vardiya kilometresi',fuel:'Vardiya yakıtı'};
   $('#metric-title').textContent=titles[metric];
   const rows=rowsInRange(records,selectedMonth+'-01',selectedMonth===currentMonth?today:null)
-   .filter(row=>row.date.startsWith(selectedMonth+'-'));
+   .filter(row=>row.date.startsWith(selectedMonth+'-')&&(metric!=='fuel'||row.fuel!=null));
   plotControl(rows,'#month-chart',metric,selectedDay,date=>{selectedDay=date;});
  }
  function renderForecast(){
@@ -242,7 +269,7 @@ function dashboard(){
   const priorPeriod=active?`1–${Number(priorEnd.slice(-2))} ${monthName(previous)}`:monthName(previous);
   const currentDetail=`${currentPeriod} · ${current.length} vardiya`,previousDetail=`${priorPeriod} · ${prior.length} vardiya`;
   const trend=change(average(current),average(prior));
-  $('#month-summary').innerHTML=`<div class="summary-grid">${stat('SEÇİLİ AYDAKİ PAYIM',money(current.length?sum(current):null),currentDetail,'yellow-stat')}${stat('ÖNCEKİ AYDAKİ PAYIM',money(prior.length?sum(prior):null),previousDetail)}${stat('ORTALAMA / VARDİYA',money(s.avg),delta(trend,'önceki döneme göre'))}${stat('KİLOMETRE BAŞINA PAY',rate(s.km?s.total/s.km:null),`${number(s.km)} km toplam yol`)}</div><div class="fuel-line"><span>↳ Yakıt: <b>${money(s.rows.length?s.fuel:null)}</b></span><span>Km başına <b>${rate(s.km?s.fuel/s.km:null)}</b></span><span>Kasa / km <b>${rate(s.km?sum(s.rows,'cash')/s.km:null)}</b></span></div>`;
+  $('#month-summary').innerHTML=`<div class="summary-grid">${stat('SEÇİLİ AYDAKİ PAYIM',money(current.length?sum(current):null),currentDetail,'yellow-stat')}${stat('ÖNCEKİ AYDAKİ PAYIM',money(prior.length?sum(prior):null),previousDetail)}${stat('ORTALAMA / VARDİYA',money(s.avg),delta(trend,'önceki döneme göre'))}${stat('KİLOMETRE BAŞINA PAY',rate(s.km?s.total/s.km:null),`${number(s.km)} km toplam yol`)}</div><div class="fuel-line"><span>↳ Yakıt: <b>${money(s.rows.length?s.fuel:null)}</b></span><span>Km başına <b>${rate(s.km&&s.fuel!=null?s.fuel/s.km:null)}</b></span><span>Kasa / km <b>${rate(s.km&&s.rows.every(r=>r.cash!=null)?sum(s.rows,'cash')/s.km:null)}</b></span></div>`;
   renderDailyChart();
   renderForecast();
   const maxTotal=Math.max(sum(current),sum(prior),1);
@@ -288,8 +315,12 @@ function dashboard(){
  const wd=weekdayStats(records);
  function renderWeekday(){const w=wd[selectedWeekday],last=w.rows.at(-1),prior=w.rows.slice(0,-1),avg=average(prior),max=Math.max(...w.rows.map(r=>r.wage),1);$('#weekday-result').innerHTML=`<div class="weekday-summary"><div><span>${weekdays[selectedWeekday]} ortalaması</span><strong>${money(w.avg)}</strong><small>${w.rows.length} kayıt üzerinden</small></div><div><span>Son ${weekdays[selectedWeekday].toLocaleLowerCase('tr')}</span><strong>${last?money(last.wage):'—'}</strong><small>${last?short(last.date):'Kayıt yok'}</small></div><div><span>Önceki aynı günlere göre</span><strong>${delta(last?change(last.wage,avg):null)}</strong><small>${prior.length} önceki günün ortalaması${prior.length===1?' · tek örnek':''}</small></div></div><div class="weekday-bars">${w.rows.map(r=>`<div><span>${short(r.date)}</span><i style="--width:${r.wage/max*100}%"></i><b>${money(r.wage)}</b></div>`).join('')}</div>`;}
  $$('[data-weekday]').forEach(b=>b.onclick=()=>{selectedWeekday=+b.dataset.weekday;$$('[data-weekday]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderWeekday();});renderWeekday();
- function compareDays(){const a=records.find(r=>r.date===$('#day-a').value),b=records.find(r=>r.date===$('#day-b').value);const metrics=[['Payım',a.wage,b.wage,money],['Yol',a.km,b.km,v=>number(v)+' km'],['Pay / km',a.km?a.wage/a.km:null,b.km?b.wage/b.km:null,rate],['Yakıt',a.fuel,b.fuel,money],['Yakıt / km',a.km?a.fuel/a.km:null,b.km?b.fuel/b.km:null,rate],['Kasa',a.cash,b.cash,money]];$('#day-comparison').innerHTML=`<div class="comparison-table">${metrics.map(([label,x,y,fn])=>`<div><span>${label}</span><b>${fn(x)}</b><b>${fn(y)}</b></div>`).join('')}</div><p class="comparison-result">${a.date===b.date?'Aynı günü seçtin. Başka bir gün seçerek kıyaslayabilirsin.':a.wage===b.wage?'İki günün kazancı aynı.':`${short(a.date)} günü ${money(Math.abs(a.wage-b.wage))} ${a.wage>b.wage?'daha fazla':'daha az'} kazandın. ${a.km&&b.km?`Km başına payın ${delta(change(a.wage/a.km,b.wage/b.km))}.`:''}`}</p>`;}
+ function compareDays(){const a=records.find(r=>r.date===$('#day-a').value),b=records.find(r=>r.date===$('#day-b').value);const metrics=[['Payım',a.wage,b.wage,money],['Yol',a.km,b.km,v=>number(v)+' km'],['Pay / km',a.km?a.wage/a.km:null,b.km?b.wage/b.km:null,rate],['Yakıt',a.fuel,b.fuel,money],['Yakıt / km',a.km&&a.fuel!=null?a.fuel/a.km:null,b.km&&b.fuel!=null?b.fuel/b.km:null,rate],['Kasa',a.cash,b.cash,money]];$('#day-comparison').innerHTML=`<div class="comparison-table">${metrics.map(([label,x,y,fn])=>`<div><span>${label}</span><b>${fn(x)}</b><b>${fn(y)}</b></div>`).join('')}</div><p class="comparison-result">${a.date===b.date?'Aynı günü seçtin. Başka bir gün seçerek kıyaslayabilirsin.':a.wage===b.wage?'İki günün kazancı aynı.':`${short(a.date)} günü ${money(Math.abs(a.wage-b.wage))} ${a.wage>b.wage?'daha fazla':'daha az'} kazandın. ${a.km&&b.km?`Km başına payın ${delta(change(a.wage/a.km,b.wage/b.km))}.`:''}`}</p>`;}
  $('#day-a').onchange=compareDays;$('#day-b').onchange=compareDays;compareDays();mountMotion();
 }
 function dateOptions(rows,selected){return rows.slice().reverse().map(r=>`<option value="${r.date}" ${r.date===selected?'selected':''}>${short(r.date)} · ${format(r.date,{weekday:'long'})}</option>`).join('');}
-if(!pages && location.pathname==='/sofor')login();else publicPage();
+const query=new URLSearchParams(location.search);
+if(pages&&query.get('gorunum')==='surucu')unifiedDashboard();
+else if(pages&&query.get('arsiv')==='eski')login();
+else if(!pages && location.pathname==='/sofor')login();
+else publicPage();
